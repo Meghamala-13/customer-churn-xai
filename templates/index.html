@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Customer Churn Prediction Engine | Explainable AI (SHAP)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --high: #f43f5e;
+      --medium: #f59e0b;
+      --low: #10b981;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px;
+    }
+    .container { max-width: 1180px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--card-border);
+      margin-bottom: 24px;
+    }
+    header h1 { font-size: 1.55rem; font-weight: 700; }
+    header p { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
+    .metrics-bar { display: flex; flex-wrap: wrap; gap: 10px; }
+    .metric-pill {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.82rem;
+    }
+    .metric-pill span { color: var(--accent); font-weight: 700; margin-left: 4px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 24px;
+    }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 22px;
+    }
+    .card h2 { font-size: 1.12rem; margin-bottom: 14px; }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .preset-btn {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--card-border);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+    .field input, .field select {
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      color: var(--text);
+      padding: 9px 11px;
+      border-radius: 7px;
+      font-size: 0.92rem;
+    }
+    .field input:focus, .field select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .submit-btn {
+      width: 100%;
+      margin-top: 18px;
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .submit-btn:hover { background: var(--accent-hover); color: #fff; }
+
+    .score-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .prob-value { font-size: 2.3rem; font-weight: 800; line-height: 1.1; }
+    .prob-label { font-size: 0.82rem; color: var(--muted); }
+    .badge {
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.88rem;
+    }
+    .badge-high { background: rgba(244, 63, 94, 0.18); color: var(--high); border: 1px solid var(--high); }
+    .badge-medium { background: rgba(245, 158, 11, 0.18); color: var(--medium); border: 1px solid var(--medium); }
+    .badge-low { background: rgba(16, 185, 129, 0.18); color: var(--low); border: 1px solid var(--low); }
+
+    .latency-tag { font-size: 0.78rem; color: var(--muted); margin-top: 6px; text-align: right; }
+
+    .shap-section h3, .actions-section h3 {
+      font-size: 0.96rem;
+      margin-bottom: 10px;
+      color: #e2e8f0;
+    }
+    .shap-subtitle { font-size: 0.8rem; color: var(--muted); margin-bottom: 12px; }
+    .shap-row { margin-bottom: 11px; }
+    .shap-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      margin-bottom: 4px;
+    }
+    .shap-bar-track {
+      height: 8px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .shap-bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+    .shap-pos { background: var(--high); }
+    .shap-neg { background: var(--low); }
+
+    .actions-section {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--card-border);
+    }
+    .actions-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .actions-list li {
+      background: #0f172a;
+      border-left: 3px solid var(--accent);
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 0.86rem;
+    }
+    .error-msg {
+      color: var(--high);
+      background: rgba(244, 63, 94, 0.12);
+      padding: 10px;
+      border-radius: 6px;
+      margin-top: 12px;
+      font-size: 0.86rem;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Customer Churn Prediction Engine (XAI)</h1>
+        <p>XGBoost Classifier + Real-Time SHAP TreeExplainer Feature Attributions</p>
+      </div>
+      <div class="metrics-bar">
+        <div class="metric-pill">Dataset:<span>{{ metrics.dataset_rows }} rows</span></div>
+        <div class="metric-pill">ROC-AUC:<span>{{ metrics.roc_auc }}</span></div>
+        <div class="metric-pill">Recall:<span>{{ metrics.recall }}</span></div>
+        <div class="metric-pill">F1-Score:<span>{{ metrics.f1_score }}</span></div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Left Panel: Customer Input Form -->
+      <div class="card">
+        <h2>1. Customer Account Profile</h2>
+        <div class="presets">
+          <button type="button" class="preset-btn" onclick="applyPreset('high')">Load High-Risk Demo</button>
+          <button type="button" class="preset-btn" onclick="applyPreset('medium')">Load Medium-Risk Demo</button>
+          <button type="button" class="preset-btn" onclick="applyPreset('low')">Load Loyal Customer Demo</button>
+        </div>
+
+        <form id="churnForm">
+          <div class="form-grid">
+            <div class="field">
+              <label for="tenure_months">Tenure (Months)</label>
+              <input type="number" id="tenure_months" min="1" max="72" value="4" required />
+            </div>
+            <div class="field">
+              <label for="contract_type">Contract Type</label>
+              <select id="contract_type">
+                <option value="Month-to-month" selected>Month-to-month</option>
+                <option value="One year">One year</option>
+                <option value="Two year">Two year</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="monthly_charges">Monthly Charges ($)</label>
+              <input type="number" id="monthly_charges" step="0.01" min="10" max="200" value="94.50" required />
+            </div>
+            <div class="field">
+              <label for="total_charges">Total Charges ($)</label>
+              <input type="number" id="total_charges" step="0.01" min="10" max="15000" value="378.00" required />
+            </div>
+
+            <div class="field">
+              <label for="support_tickets_last_3m">Support Tickets (Last 3M)</label>
+              <input type="number" id="support_tickets_last_3m" min="0" max="20" value="5" required />
+            </div>
+            <div class="field">
+              <label for="avg_weekly_usage_hours">Avg Weekly Usage (Hrs)</label>
+              <input type="number" id="avg_weekly_usage_hours" step="0.1" min="0" max="80" value="4.5" required />
+            </div>
+
+            <div class="field">
+              <label for="payment_delay_days">Payment Delay (Days)</label>
+              <input type="number" id="payment_delay_days" min="0" max="60" value="9" required />
+            </div>
+            <div class="field">
+              <label for="internet_service">Internet Service</label>
+              <select id="internet_service">
+                <option value="Fiber optic" selected>Fiber optic</option>
+                <option value="DSL">DSL</option>
+                <option value="No">No</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="tech_support">Tech Support Plan</label>
+              <select id="tech_support">
+                <option value="No" selected>No</option>
+                <option value="Yes">Yes</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="payment_method">Payment Method</label>
+              <select id="payment_method">
+                <option value="Electronic check" selected>Electronic check</option>
+                <option value="Bank transfer">Bank transfer</option>
+                <option value="Credit card">Credit card</option>
+                <option value="UPI AutoPay">UPI AutoPay</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="submit" class="submit-btn" id="predictBtn">Predict Churn & Explain (SHAP)</button>
+          <div class="error-msg" id="errorBox"></div>
+        </form>
+      </div>
+
+      <!-- Right Panel: SHAP Explanation & Retention Playbook -->
+      <div class="card">
+        <h2>2. Prediction & SHAP Explainability</h2>
+
+        <div class="score-box">
+          <div>
+            <div class="prob-label">Predicted Churn Probability</div>
+            <div class="prob-value" id="probDisplay">--%</div>
+          </div>
+          <div>
+            <div id="riskBadge" class="badge badge-high">Awaiting Input</div>
+            <div class="latency-tag" id="latencyDisplay">Inference + SHAP: -- ms</div>
+          </div>
+        </div>
+
+        <div class="shap-section">
+          <h3>Top SHAP Feature Drivers (Log-Odds Impact)</h3>
+          <p class="shap-subtitle">
+            Red (+SHAP) increases churn risk; Green (-SHAP) improves customer retention.
+          </p>
+          <div id="shapContainer"></div>
+        </div>
+
+        <div class="actions-section">
+          <h3>Recommended Retention Actions</h3>
+          <ul class="actions-list" id="actionsList">
+            <li>Submit a customer profile to generate tailored retention actions.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PRESETS = {
+      high: {
+        tenure_months: 4,
+        contract_type: "Month-to-month",
+        monthly_charges: 94.50,
+        total_charges: 378.00,
+        support_tickets_last_3m: 5,
+        avg_weekly_usage_hours: 4.5,
+        payment_delay_days: 9,
+        internet_service: "Fiber optic",
+        tech_support: "No",
+        payment_method: "Electronic check"
+      },
+      medium: {
+        tenure_months: 18,
+        contract_type: "Month-to-month",
+        monthly_charges: 68.00,
+        total_charges: 1224.00,
+        support_tickets_last_3m: 2,
+        avg_weekly_usage_hours: 13.5,
+        payment_delay_days: 3,
+        internet_service: "DSL",
+        tech_support: "No",
+        payment_method: "Bank transfer"
+      },
+      low: {
+        tenure_months: 54,
+        contract_type: "Two year",
+        monthly_charges: 52.00,
+        total_charges: 2808.00,
+        support_tickets_last_3m: 0,
+        avg_weekly_usage_hours: 24.0,
+        payment_delay_days: 0,
+        internet_service: "DSL",
+        tech_support: "Yes",
+        payment_method: "UPI AutoPay"
+      }
+    };
+
+    function applyPreset(level) {
+      const p = PRESETS[level];
+      Object.keys(p).forEach(key => {
+        document.getElementById(key).value = p[key];
+      });
+      runPrediction();
+    }
+
+    async function runPrediction() {
+      const btn = document.getElementById("predictBtn");
+      const errorBox = document.getElementById("errorBox");
+      errorBox.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "Computing XGBoost + SHAP...";
+
+      const payload = {
+        tenure_months: document.getElementById("tenure_months").value,
+        contract_type: document.getElementById("contract_type").value,
+        monthly_charges: document.getElementById("monthly_charges").value,
+        total_charges: document.getElementById("total_charges").value,
+        support_tickets_last_3m: document.getElementById("support_tickets_last_3m").value,
+        avg_weekly_usage_hours: document.getElementById("avg_weekly_usage_hours").value,
+        payment_delay_days: document.getElementById("payment_delay_days").value,
+        internet_service: document.getElementById("internet_service").value,
+        tech_support: document.getElementById("tech_support").value,
+        payment_method: document.getElementById("payment_method").value
+      };
+
+      try {
+        const res = await fetch("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Prediction failed");
+
+        document.getElementById("probDisplay").textContent = `${data.churn_probability_pct}%`;
+        document.getElementById("latencyDisplay").textContent = `Inference + SHAP: ${data.inference_ms} ms`;
+
+        const badge = document.getElementById("riskBadge");
+        badge.textContent = data.risk_tier;
+        badge.className = "badge " + (
+          data.risk_tier === "High Risk" ? "badge-high" :
+          data.risk_tier === "Medium Risk" ? "badge-medium" : "badge-low"
+        );
+
+        const maxAbs = Math.max(...data.shap_drivers.map(d => d.abs_impact), 0.01);
+        const shapContainer = document.getElementById("shapContainer");
+        shapContainer.innerHTML = data.shap_drivers.map(d => {
+          const isPos = d.shap_value >= 0;
+          const sign = isPos ? "+" : "";
+          const pct = Math.min(100, Math.round((d.abs_impact / maxAbs) * 100));
+          return `
+            <div class="shap-row">
+              <div class="shap-meta">
+                <span>${d.label}</span>
+                <strong style="color: ${isPos ? 'var(--high)' : 'var(--low)'}">
+                  ${sign}${d.shap_value.toFixed(3)}
+                </strong>
+              </div>
+              <div class="shap-bar-track">
+                <div class="shap-bar-fill ${isPos ? 'shap-pos' : 'shap-neg'}" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        const actionsList = document.getElementById("actionsList");
+        actionsList.innerHTML = data.recommendations.map(r => `<li>${r}</li>`).join("");
+      } catch (err) {
+        errorBox.textContent = `Error: ${err.message}`;
+        errorBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Predict Churn & Explain (SHAP)";
+      }
+    }
+
+    document.getElementById("churnForm").addEventListener("submit", e => {
+      e.preventDefault();
+      runPrediction();
+    });
+
+    // Run initial prediction on load so the dashboard populates immediately
+    window.addEventListener("DOMContentLoaded", () => runPrediction());
+  </script>
+</body>
+</html>
